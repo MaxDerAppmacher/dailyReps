@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Reps</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0f172a">
+  <style>
+    :root{
+      --bg:#0b1220; /* slate-950 */
+      --card:#111827;/* gray-900 */
+      --muted:#94a3b8;/* slate-400 */
+      --text:#e5e7eb;/* gray-200 */
+      --brand:#22c55e;/* green-500 */
+      --brand-2:#14b8a6;/* teal-500 */
+      --danger:#ef4444;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";}
+    header{
+      position:sticky; top:0; z-index:10;
+      background:linear-gradient(180deg, rgba(11,18,32,.95), rgba(11,18,32,.75));
+      backdrop-filter: blur(6px);
+      border-bottom:1px solid #1f2937;
+      padding:14px 16px;
+      display:flex; align-items:center; justify-content:space-between;
+    }
+    h1{font-size:18px; margin:0; letter-spacing:.3px;}
+    .container{max-width:820px; margin:0 auto; padding:16px; padding-bottom:120px;}
+    .date{color:var(--muted); font-size:14px}
+    .exercise{
+      background:linear-gradient(180deg, #0f172a, #0b1220);
+      border:1px solid #1f2937;
+      border-radius:14px;
+      padding:14px;
+      margin:12px 0;
+      display:grid;
+      grid-template-columns: 1fr auto;
+      gap:10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,.25);
+    }
+    .ex-header{display:flex; align-items:center; gap:10px}
+    .ex-name{font-weight:600}
+    .goal{font-size:13px; color:var(--muted)}
+    .progress{
+      grid-column: 1 / -1;
+      height:10px; background:#111827; border-radius:999px; overflow:hidden; border:1px solid #1f2937;
+    }
+    .bar{height:100%; width:0%; background: linear-gradient(90deg, var(--brand), var(--brand-2)); transition: width .25s ease}
+    .controls{display:flex; align-items:center; gap:10px}
+    button{
+      border:none; cursor:pointer; font-weight:600;
+      color:var(--text);
+      background:#111827; border:1px solid #1f2937;
+      padding:10px 14px; border-radius:12px;
+    }
+    button.primary{background:linear-gradient(180deg,#16a34a,#0ea5e9); border:none}
+    button.ghost{background:transparent; border-color:#223047}
+    button.danger{background:transparent; border:1px solid #3b1d1d; color:#fecaca}
+    .count{font-feature-settings:"tnum" 1, "lnum" 1; font-variant-numeric: tabular-nums; font-size:18px; padding:6px 10px; background:#0b1220; border:1px solid #1f2937; border-radius:10px; min-width:46px; text-align:center}
+    .footer{
+      position: fixed; bottom:0; left:0; right:0;
+      background:linear-gradient(0deg, rgba(11,18,32,.98), rgba(11,18,32,.85));
+      backdrop-filter: blur(6px);
+      border-top:1px solid #1f2937; padding:10px 16px;
+      display:flex; gap:10px; justify-content:space-between; align-items:center;
+    }
+    .tabs{display:flex; gap:8px}
+    .tab{padding:10px 14px; border-radius:10px; border:1px solid #1f2937; cursor:pointer; color:var(--muted)}
+    .tab.active{color:var(--text); background:#111827}
+    .panel{display:none}
+    .panel.active{display:block}
+    .muted{color:var(--muted)}
+    .row{display:flex; gap:10px; flex-wrap:wrap}
+    input, select{background:#0b1220; border:1px solid #1f2937; color:var(--text); padding:10px 12px; border-radius:10px}
+    .small{font-size:12px}
+    .badge{padding:2px 8px; font-size:12px; background:#111827; border:1px solid #1f2937; border-radius:999px; color:var(--muted)}
+    .list{margin:0; padding:0; list-style:none}
+    .list li{display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px dashed #1f2937}
+    a{color:#93c5fd; text-decoration:none}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Daily Reps</h1>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="row">
+      <button id="addExerciseBtn" class="ghost">+ Übung</button>
+      <button id="settingsBtn" class="ghost">Ziele</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="dashboard" class="panel active"></div>
+
+    <div id="history" class="panel">
+      <h2>Verlauf</h2>
+      <p class="muted small">Die letzten 30 Tage – pro Übung.</p>
+      <ul class="list" id="historyList"></ul>
+      <div class="row">
+        <button id="exportBtn">Export (JSON)</button>
+        <a id="exportLink" download="daily-reps-export.json" class="badge" style="display:none">Download bereit</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="tabs">
+      <div class="tab active" data-panel="dashboard">Heute</div>
+      <div class="tab" data-panel="history">Verlauf</div>
+    </div>
+    <div class="row">
+      <button id="resetToday" class="danger">Heute zurücksetzen</button>
+      <button id="installBtn" class="">Installieren</button>
+    </div>
+  </div>
+
+  <!-- Add Exercise Modal (simple prompts for now) -->
+
+<script>
+(() => {
+  const $ = (sel, el=document) => el.querySelector(sel);
+  const $$ = (sel, el=document) => [...el.querySelectorAll(sel)];
+  const todayKey = () => new Date().toISOString().slice(0,10);
+
+  const DEFAULT_EXERCISES = [
+    {id: crypto.randomUUID(), name:'Push-ups', goal:100},
+    {id: crypto.randomUUID(), name:'Pull-ups / Klimmzüge', goal:50},
+    {id: crypto.randomUUID(), name:'Dips', goal:50},
+    {id: crypto.randomUUID(), name:'Hanging Knee Raises', goal:50},
+    {id: crypto.randomUUID(), name:'Sit-ups / Bauch', goal:50},
+    {id: crypto.randomUUID(), name:'Squats', goal:50},
+    {id: crypto.randomUUID(), name:'Jumping Squats', goal:50},
+  ];
+
+  const state = {
+    settings: {exercises: []},
+    entries: {},
+    lastOpenDate: todayKey(),
+    deferredPrompt: null
+  };
+
+  function load() {
+    const raw = localStorage.getItem('daily-reps-v1');
+    if (raw) {
+      Object.assign(state, JSON.parse(raw));
+    }
+    // initialize defaults if empty
+    if (!state.settings.exercises || state.settings.exercises.length === 0) {
+      state.settings.exercises = DEFAULT_EXERCISES;
+    }
+    // day change handling
+    const tk = todayKey();
+    if (state.lastOpenDate !== tk) {
+      state.lastOpenDate = tk;
+      // nothing else - we always key by date, so a new empty object is fine
+      save();
+    }
+  }
+
+  function save() {
+    localStorage.setItem('daily-reps-v1', JSON.stringify(state));
+  }
+
+  function ensureToday() {
+    state.entries[state.lastOpenDate] ||= {};
+    save();
+  }
+
+  function setCount(exId, count) {
+    ensureToday();
+    state.entries[state.lastOpenDate][exId] = Math.max(0, count);
+    save();
+    render();
+  }
+
+  function inc(exId, delta=1) {
+    ensureToday();
+    const cur = state.entries[state.lastOpenDate][exId] || 0;
+    setCount(exId, cur + delta);
+  }
+
+  function goalFor(exId) {
+    const ex = state.settings.exercises.find(e => e.id === exId);
+    return ex ? (Number(ex.goal)||0) : 0;
+  }
+
+  function render() {
+    // header date
+    const d = new Date();
+    $('#date').textContent = d.toLocaleDateString('de-AT', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+
+    // tabs
+    $$('.tab').forEach(tab => {
+      tab.onclick = () => {
+        $$('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        $$('.panel').forEach(p => p.classList.remove('active'));
+        $('#' + tab.dataset.panel).classList.add('active');
+        if (tab.dataset.panel === 'history') buildHistory();
+      };
+    });
+
+    const dash = $('#dashboard');
+    dash.innerHTML = '';
+    ensureToday();
+
+    state.settings.exercises.forEach(ex => {
+      const count = state.entries[state.lastOpenDate][ex.id] || 0;
+      const goal = Number(ex.goal)||0;
+      const pct = goal === 0 ? 0 : Math.min(100, Math.round((count/goal)*100));
+      const el = document.createElement('div');
+      el.className = 'exercise';
+      el.innerHTML = `
+        <div class="ex-header">
+          <div class="ex-name">${ex.name}</div>
+          <span class="badge">${count}/${goal}</span>
+          <span class="goal">${pct}%</span>
+        </div>
+        <div class="controls">
+          <button class="ghost" data-act="minus">−</button>
+          <div class="count">${count}</div>
+          <button class="primary" data-act="plus">+ Wiederholung</button>
+          <button class="ghost" data-act="edit">Ziel</button>
+          <button class="ghost" data-act="rename">Umbenennen</button>
+          <button class="ghost" data-act="set">+X</button>
+          <button class="danger" data-act="remove">Entfernen</button>
+        </div>
+        <div class="progress"><div class="bar" style="width:${pct}%"></div></div>
+      `;
+      // wire controls
+      $('[data-act="plus"]', el).onclick = () => inc(ex.id, 1);
+      $('[data-act="minus"]', el).onclick = () => inc(ex.id, -1);
+      $('[data-act="edit"]', el).onclick = () => {
+        const val = prompt('Neues Tagesziel für "'+ex.name+'":', ex.goal);
+        if (val !== null) { ex.goal = Math.max(0, Number(val)||0); save(); render(); }
+      };
+      $('[data-act="rename"]', el).onclick = () => {
+        const val = prompt('Neuer Name:', ex.name);
+        if (val && val.trim()) { ex.name = val.trim(); save(); render(); }
+      };
+      $('[data-act="set"]', el).onclick = () => {
+        const val = prompt('Wie viele Wiederholungen hinzufügen?', '5');
+        if (val !== null) inc(ex.id, Number(val)||0);
+      };
+      $('[data-act="remove"]', el).onclick = () => {
+        if (confirm('Übung wirklich entfernen?')) {
+          state.settings.exercises = state.settings.exercises.filter(e => e.id !== ex.id);
+          save(); render();
+        }
+      };
+      dash.appendChild(el);
+    });
+
+    $('#resetToday').onclick = () => {
+      if (confirm('Alle heutigen Zähler auf 0 setzen?')) {
+        state.entries[state.lastOpenDate] = {};
+        save(); render();
+      }
+    };
+
+    $('#settingsBtn').onclick = () => {
+      const lines = state.settings.exercises.map(e => `${e.name} | Ziel: ${e.goal}`).join('\n');
+      alert('Ziele bearbeiten direkt an jeder Übung über "Ziel".\n\nAktuelle Liste:\n' + lines);
+    };
+
+    $('#addExerciseBtn').onclick = () => {
+      const name = prompt('Name der Übung (z.B. Push-ups):');
+      if (!name) return;
+      const goal = Number(prompt('Tagesziel (Wdh.):', '50'))||0;
+      state.settings.exercises.push({id: crypto.randomUUID(), name: name.trim(), goal});
+      save(); render();
+    };
+
+    // install prompt
+    $('#installBtn').onclick = async () => {
+      if (state.deferredPrompt) {
+        state.deferredPrompt.prompt();
+        const { outcome } = await state.deferredPrompt.userChoice;
+        state.deferredPrompt = null;
+      } else {
+        alert('Öffne das Browser-Menü und wähle "Zum Startbildschirm hinzufügen".');
+      }
+    };
+  }
+
+  function buildHistory() {
+    const list = $('#historyList');
+    list.innerHTML = '';
+    const dates = Object.keys(state.entries).sort().slice(-30);
+    const exMap = Object.fromEntries(state.settings.exercises.map(e => [e.id, e.name]));
+    dates.forEach(k => {
+      const day = state.entries[k];
+      const row = document.createElement('li');
+      const totalStr = Object.entries(day).map(([id, c]) => `${exMap[id]||'?' }: ${c}`).join(', ') || '—';
+      row.innerHTML = `<span>${k}</span><span class="muted">${totalStr}</span>`;
+      list.appendChild(row);
+    });
+
+    $('#exportBtn').onclick = () => {
+      const data = JSON.stringify({settings: state.settings, entries: state.entries}, null, 2);
+      const blob = new Blob([data], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const link = $('#exportLink');
+      link.href = url; link.style.display = 'inline-block';
+      link.textContent = 'Download bereit';
+    };
+  }
+
+  // PWA events
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    state.deferredPrompt = e;
+  });
+
+  // boot
+  load();
+  render();
+})();
+</script>
+
+<script>
+// register service worker
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js');
+  });
+}
+</script>
+</body>
+</html>
