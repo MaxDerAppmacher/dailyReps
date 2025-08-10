@@ -1,6 +1,6 @@
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open('daily-reps-v1').then(cache => cache.addAll([
+    caches.open('daily-reps-v2').then(cache => cache.addAll([
       './',
       './index.html',
       './manifest.webmanifest'
